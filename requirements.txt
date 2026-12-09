@@ -1,0 +1,12 @@
+requests
+pyyaml
+python-dotenv
+edge-tts
+faster-whisper
+Pillow
+yt-dlp
+schedule
+tzdata
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2

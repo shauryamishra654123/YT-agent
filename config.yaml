@@ -1,0 +1,49 @@
+channel:
+  niche: "DESCRIBE YOUR CHANNEL HERE, e.g. 'space facts for curious teens'"
+  tone: "energetic, clear, no fluff"
+  language: "English"
+
+video:
+  format: short          # short = 1080x1920 vertical | long = 1920x1080
+  target_seconds: 45     # short: 30-55 | long: 300-480
+
+llm:
+  provider: gemini       # gemini (free tier) | ollama (fully local, free)
+  gemini_model: gemini-2.5-flash   # change if Google renames/retires it
+  ollama_model: llama3.1:8b
+  ollama_url: http://localhost:11434
+
+voice:
+  name: en-US-GuyNeural  # run: edge-tts --list-voices
+  rate: "+5%"
+
+captions:
+  timing: estimate       # estimate (fast, no extra model) | whisper (exact, slower)
+  whisper_model: base    # tiny | base | small  (bigger = more accurate, slower)
+  words_per_line: 3
+  font: Arial
+  font_size: 90          # for short; long format auto-scales
+
+upload:
+  privacy: public        # public | unlisted | private (used when schedule is false)
+  category_id: "27"      # 27 = Education, 22 = People&Blogs, 24 = Entertainment, 28 = Sci&Tech
+  schedule: true         # true = give each upload a future publish slot
+  timezone: UTC          # e.g. Asia/Kolkata
+  publish_times: ["09:00", "18:00"]
+  disclose_ai: false     # set true to flag videos as altered/synthetic content
+
+limits:
+  videos_per_run: 1      # videos made+uploaded each time `run` fires
+  min_queue: 5           # when queue drops below this, AI plans more topics
+  plan_batch: 10
+
+growth:
+  auto_reply: false      # false = only print suggested comment replies
+
+daemon:
+  run_times: ["08:00"]           # local PC time: make+upload
+  weekly_review: "sunday 20:00"  # stats + new topic planning
+
+paths:
+  output: output
+  music: assets/music    # drop royalty-free .mp3 files here (optional)
