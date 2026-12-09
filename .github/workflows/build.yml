@@ -1,0 +1,42 @@
+name: Build Windows app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt pyinstaller
+      - name: Get ffmpeg
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip -OutFile ff.zip
+          Expand-Archive ff.zip -DestinationPath ff
+          Copy-Item (Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName .
+          Copy-Item (Get-ChildItem ff -Recurse -Filter ffprobe.exe | Select-Object -First 1).FullName .
+      - name: Build app
+        shell: pwsh
+        run: >
+          pyinstaller --noconfirm --windowed --name YTAgent
+          --add-data "config.yaml;."
+          --add-binary "ffmpeg.exe;."
+          --add-binary "ffprobe.exe;."
+          --collect-all faster_whisper --collect-all ctranslate2 --collect-all av
+          --collect-all googleapiclient --collect-all yt_dlp --collect-all edge_tts
+          --collect-all certifi --collect-data tzdata
+          app.py
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/YTAgent -DestinationPath YTAgent-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTAgent-windows
+          path: YTAgent-windows.zip
