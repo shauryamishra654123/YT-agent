@@ -31,7 +31,7 @@ jobs:
           --add-binary "ffprobe.exe;."
           --collect-all faster_whisper --collect-all ctranslate2 --collect-all av
           --collect-all googleapiclient --collect-all yt_dlp --collect-all edge_tts
-          --collect-all certifi --collect-data tzdata
+          --collect-all certifi --collect-all customtkinter --collect-data tzdata
           app.py
       - name: Zip
         shell: pwsh
