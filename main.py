@@ -36,6 +36,7 @@ def process(db, cfg, row, yt):
         meta = json.loads((Path(cfg["paths"]["output"]) / f"{tid:04d}" / "meta.json").read_text(encoding="utf-8"))
     try:
         from ytagent import uploader
+        print(f"[{tid}] uploading...")
         slot = uploader.next_slot(db, cfg) if cfg["upload"]["schedule"] else None
         vid = uploader.upload(yt(), meta, cfg, slot)
         db.update(tid, status="uploaded", video_id=vid, scheduled_at=slot.isoformat() if slot else None, error=None)
@@ -100,7 +101,7 @@ def cmd_doctor(cfg):
         found = shutil.which(tool)
         print(f"{tool}: {'OK' if found else 'MISSING'}")
         ok &= bool(found)
-    for key in ("GEMINI_API_KEY", "PEXELS_API_KEY"):
+    for key in ("GEMINI_API_KEY", "PIXABAY_API_KEY", "PEXELS_API_KEY"):
         print(f"{key}: {'set' if os.environ.get(key) else 'missing'}")
     print("client_secret.json:", "OK" if os.path.exists("client_secret.json") else "missing")
     print("token.json (logged in):", "yes" if os.path.exists("token.json") else "no - run: python main.py auth")

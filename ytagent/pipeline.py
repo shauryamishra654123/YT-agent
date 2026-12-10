@@ -57,7 +57,7 @@ def make_video(topic, cfg, tid):
     if fmt == "short" and "#shorts" not in desc.lower():
         desc += "\n#Shorts"
     if used:
-        desc += "\n\nStock footage: Pexels"
+        desc += "\n\nStock footage: Pexels, Pixabay"
     meta = {"title": sc["title"], "description": desc, "tags": sc["tags"],
             "video": str(work / "final.mp4"), "thumb": thumb}
     (work / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
