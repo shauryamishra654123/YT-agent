@@ -21,6 +21,12 @@ if not (DATA / "config.yaml").exists():
 (DATA / ".env").touch(exist_ok=True)
 
 LOGQ = queue.Queue()
+LOGFILE = DATA / "app.log"
+try:  # keep the log file small
+    if LOGFILE.exists() and LOGFILE.stat().st_size > 1_000_000:
+        LOGFILE.write_text(LOGFILE.read_text(encoding="utf-8", errors="ignore")[-300_000:], encoding="utf-8")
+except OSError:
+    pass
 
 
 class _QueueWriter:
@@ -49,6 +55,17 @@ import main as cli  # noqa: E402
 from ytagent.db import DB  # noqa: E402
 
 load_dotenv(DATA / ".env", override=True)
+
+import socket  # noqa: E402
+
+_instance_lock = socket.socket()
+try:
+    _instance_lock.bind(("127.0.0.1", 48653))
+except OSError:
+    _r = tk.Tk()
+    _r.withdraw()
+    messagebox.showinfo("YT Agent", "YT Agent is already running. Check your taskbar.")
+    sys.exit(0)
 
 # ---------------- design tokens (from the Stitch "YT Agent Dark Studio" design system) ----------------
 C = dict(
@@ -82,7 +99,7 @@ def fmt_num(n):
 
 
 def load_cfg():
-    return cli.load_cfg()
+    return cli.normalize(cli.load_cfg())
 
 
 def card(master, **kw):
@@ -226,9 +243,21 @@ class App(ctk.CTk):
         self._build_log(right)
         self.select("Autopilot")
 
+        self.report_callback_exception = lambda et, ev, tb: print(
+            "Window error (the app keeps running):\n" + "".join(traceback.format_exception(et, ev, tb)))
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._drain_log)
         self.after(500, self._startup_check)
         self.after(600, self._pulse)
+
+    def _on_close(self):
+        if self.busy.locked() and not messagebox.askyesno(
+                "YT Agent", "A video is still being made or uploaded. Quit anyway?\n"
+                            "(It will be restarted from the queue next time.)"):
+            return
+        if self.stop_event:
+            self.stop_event.set()
+        self.destroy()
 
     # ================= layout pieces =================
     def _header(self, page, title, subtitle):
@@ -296,10 +325,18 @@ class App(ctk.CTk):
                                      fg_color="transparent", hover_color=C["high"], text_color=C["muted"],
                                      font=font(12), command=self._toggle_log)
         self.log_btn.pack(side="right")
+        ctk.CTkButton(head, text="Copy log", width=70, height=24, corner_radius=8, fg_color="transparent",
+                      hover_color=C["high"], text_color=C["muted"], font=font(12),
+                      command=self._copy_log).pack(side="right", padx=4)
         self.log = ctk.CTkTextbox(wrap, height=110, fg_color=C["lowest"], border_width=0,
                                   text_color="#C9D1E3", font=ctk.CTkFont(family=MONO, size=12), wrap="word")
         self.log.pack(fill="x", padx=8, pady=(2, 8))
         self.log.configure(state="disabled")
+
+    def _copy_log(self):
+        self.clipboard_clear()
+        self.clipboard_append(self.log.get("1.0", "end"))
+        print("(log copied to the clipboard)")
 
     def _toggle_log(self):
         if self._log_open:
@@ -345,7 +382,8 @@ class App(ctk.CTk):
         row = ctk.CTkFrame(p, fg_color="transparent")
         row.grid(row=3, column=0, sticky="w", pady=(0, 16))
         for text, cmd in (("Make video only", self.make_only), ("Make + upload now", self.run_now),
-                          ("Weekly review", self.weekly), ("Open videos folder", self.open_output)):
+                          ("Weekly review", self.weekly), ("Check setup", self.check_setup),
+                          ("Open videos folder", self.open_output)):
             secondary_button(row, text, cmd).pack(side="left", padx=(0, 10))
 
         prog = card(p)
@@ -371,6 +409,10 @@ class App(ctk.CTk):
             return
         import schedule
         cfg = load_cfg()
+        problems = cli.validate_cfg(cfg)
+        if problems:
+            messagebox.showerror("Fix settings first", "\n".join(problems))
+            return
         self.stop_event = threading.Event()
         stop = self.stop_event
         sched = schedule.Scheduler()
@@ -425,13 +467,25 @@ class App(ctk.CTk):
         def fn():
             from ytagent import pipeline
             db = DB()
-            row = db.next_pending()
+            row = db.next_queued()
             if not row:
-                print("Queue is empty - add a topic first.")
+                print("No queued topic. Add one on the Topics page first.")
                 return
-            pipeline.make_video(row["topic"], load_cfg(), row["id"])
-            print("Video saved in the videos folder (not uploaded, topic stays queued).")
+            db.update(row["id"], status="making", error=None)
+            try:
+                meta = pipeline.make_video(row["topic"], load_cfg(), row["id"])
+            except Exception as e:
+                db.update(row["id"], status="failed", error=str(e)[:500])
+                raise
+            db.update(row["id"], status="made", title=meta["title"], path=meta["video"])
+            print("Video saved in the videos folder. It will be uploaded on the next 'Make + upload'.")
         self.run_bg("Make video", fn)
+
+    def check_setup(self):
+        def fn():
+            from ytagent import selfcheck
+            selfcheck.run(load_cfg(), cli.validate_cfg)
+        self.run_bg("Setup check", fn)
 
     def weekly(self):
         self.run_bg("Weekly review", lambda: cli.cmd_weekly(load_cfg(), DB()))
@@ -456,7 +510,8 @@ class App(ctk.CTk):
         btns = ctk.CTkFrame(c, fg_color="transparent")
         btns.pack(anchor="w", padx=22, pady=(14, 20))
         GradButton(btns, "Add to queue", self.add_topics, icon="plus", height=42, pad=22).pack(side="left", padx=(0, 10))
-        secondary_button(btns, "✦  Ask AI for more topics", self.plan).pack(side="left")
+        secondary_button(btns, "✦  Ask AI for more topics", self.plan).pack(side="left", padx=(0, 10))
+        secondary_button(btns, "Retry failed", self.retry_failed).pack(side="left")
 
         self.search = entry(p, width=320, placeholder="Search topics...")
         self.search.grid(row=2, column=0, sticky="w", pady=(0, 10))
@@ -477,6 +532,11 @@ class App(ctk.CTk):
             from ytagent import growth
             print("Added:", growth.plan_topics(DB(), load_cfg()))
         self.run_bg("Plan topics", fn)
+
+    def retry_failed(self):
+        n = DB().retry_failed()
+        print(f"{n} failed topic(s) put back in the queue.")
+        self.refresh_topics()
 
     def add_topics(self):
         db = DB()
@@ -697,6 +757,11 @@ class App(ctk.CTk):
                 for k in path[:-1]:
                     d = d[k]
                 d[path[-1]] = getter()
+            cli.normalize(cfg)
+            problems = cli.validate_cfg(cfg)
+            if problems:
+                messagebox.showerror("Please fix", "\n".join(problems))
+                return
             with open("config.yaml", "w", encoding="utf-8") as fh:
                 yaml.safe_dump(cfg, fh, sort_keys=False, allow_unicode=True)
             for env, e in self.keys.items():
@@ -758,6 +823,11 @@ class App(ctk.CTk):
             self.log.insert("end", chunk)
             self.log.see("end")
             self.log.configure(state="disabled")
+            try:
+                with open(LOGFILE, "a", encoding="utf-8") as fh:
+                    fh.write(chunk)
+            except OSError:
+                pass
             self._progress(chunk)
         if self._needs_refresh:
             self._needs_refresh = False
@@ -807,6 +877,12 @@ class App(ctk.CTk):
         for tool in ("ffmpeg", "ffprobe"):
             if not shutil.which(tool):
                 print(f"WARNING: {tool} not found")
+        try:
+            n = DB().reset_stuck()
+            if n:
+                print(f"Recovered {n} topic(s) that were interrupted last time; they are back in the queue.")
+        except Exception as e:
+            print("Could not read the topics database:", e)
         self.refresh_topics()
         self._tick()
 

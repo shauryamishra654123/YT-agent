@@ -31,3 +31,11 @@ database) lives in `%APPDATA%\YTAgent`.
 - Watch the first ~10 videos by hand. Repetitive, low-effort videos can lose monetization.
 - Clipper: only use videos you own or have permission to reuse.
 - Exact word-timed captions: set `captions.timing: whisper` in `config.yaml` (slower, larger).
+
+## When something goes wrong
+- Press **Check setup** on the Autopilot page. It tests the internet, AI key, voice, footage key and
+  YouTube login, and says exactly how to fix each problem.
+- Press **Copy log** (bottom of the window) and send it to whoever is helping you. The same text is
+  saved in `%APPDATA%\YTAgent\app.log`.
+- Failed topics: **Topics > Retry failed**. Videos that were made but not uploaded stay saved and upload
+  on the next run.

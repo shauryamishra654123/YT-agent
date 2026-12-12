@@ -36,6 +36,7 @@ limits:
   videos_per_run: 1      # videos made+uploaded each time `run` fires
   min_queue: 5           # when queue drops below this, AI plans more topics
   plan_batch: 10
+  max_clip_minutes: 45   # Clipper refuses longer videos (huge downloads, very slow)
 
 growth:
   auto_reply: false      # false = only print suggested comment replies
@@ -47,3 +48,4 @@ daemon:
 paths:
   output: output
   music: assets/music    # drop royalty-free .mp3 files here (optional)
+  cleanup: true          # delete temporary files after each video to save disk space
